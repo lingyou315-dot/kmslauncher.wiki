@@ -1,201 +1,28 @@
-# KMS广告机系统设计文档
+# KMS广告机播放器 - 技术文档
 
-## 一、架构设计
-### 模块化架构
-| 模块 | 职责 | 核心技术 |
-|------|------|----------|
-| **Core** | 全局调度引擎 | Kotlin Coroutines |
-| **Media** | 视频/图片混播 | Media3 (ExoPlayer) + Glide |
-| **Storage** | 素材同步管理 | FileObserver + WorkManager |
-| **Communication** | 串口协议解析 | android-serialport-api |
-| **Update** | 静默更新 | System API / Root |
-| **Guardian** | 系统守护 | BroadcastReceiver + Service |
+> 专业级商用数字标牌系统 | 基于Android的智能广告播放解决方案
 
-### 播放策略
-mermaid
+## 🎯 项目概述
+KMS广告机播放器是一款专为商业广告机设计的Android应用，支持视频、图片、网页、文档等多种媒体格式的智能播放管理。
 
-flowchart TD
+## 🚀 核心特性
+- ✅ **多媒体播放** - 视频、图片、网页、文档混合播放
+- ✅ **智能同步** - U盘热插拔自动增量同步
+- ✅ **串口控制** - 支持外部设备指令控制
+- ✅ **系统守护** - 看门狗机制确保7×24稳定运行
+- ✅ **远程管理** - 支持OTA远程更新和监控
 
-A[启动] --> B{是否有串口指令}
+## 📚 文档导航
+- [[架构设计]] - 系统架构和模块设计
+- [[技术选型]] - 技术栈和框架选择
+- [[开发指南]] - 开发环境和构建指南
+- [[API参考]] - 接口文档和用法示例
+- [[部署手册]] - 部署和运维指南
 
-B -->|是| C[加载Command_Folder]
-
-B -->|否| D[加载Main_Folder]
-
-C --> E[播放临时内容]
-
-E --> F{播放完成？}
-
-F -->|是| D
-
-D --> G[循环播放]
-
-G --> H{收到串口指令}
-
-H --> C
-### 稳定性设计
-1. **看门狗双保险**
-   - 软件层：`Thread.setDefaultUncaughtExceptionHandler`
-   - 硬件层：独立守护APK（互相拉起）
-2. **自启机制**
-kotlin
-
-class BootReceiver : BroadcastReceiver() {
-
-override fun onReceive(context: Context, intent: Intent) {
-
-if (intent.action == "android.intent.action.BOOT_COMPLETED") {
-
-context.startService(Intent(context, PlayerService::class.java))
-
-}
-
-}
-
-}
----
-
-## 二、技术选型
-### 核心技术栈
-| 类别 | 技术方案 | 版本 |
-|------|----------|------|
-| 语言 | Kotlin | 1.9+ |
-| 异步 | Coroutines + Flow | 1.7+ |
-| 播放器 | Media3 (ExoPlayer) | 1.2+ |
-| 图片处理 | Glide + ImageDecoder | 4.16+ |
-| 串口通信 | android-serialport-api | 最新 |
-| 网络通信 | Retrofit + OkHttp | 2.9+ |
-
-### 选型理由
-1. **Media3**：Google官方媒体框架，支持HDR/4K
-2. **Coroutines**：避免回调地狱，简化异步操作
-3. **增量同步**：MD5校验 + 差异拷贝（保护闪存）
+## 🔄 最新更新
+**版本**: v1.0.0-beta  
+**日期**: 2026-01-16  
+**状态**: 🟢 开发中
 
 ---
-
-## 三、文件树结构
-bash
-
-com.company.kmslauncher
-
-├── core/               # 核心引擎
-
-│   └── LauncherEngine.kt
-
-├── modules/
-
-│   ├── player/         # 播放模块
-
-│   │   ├── PlayerManager.kt
-
-│   │   ├── VideoPlayer.kt
-
-│   │   └── ImagePlayer.kt
-
-│   ├── sync/           # 同步模块
-
-│   │   └── FileSyncManager.kt # 已实现MD5增量同步
-
-│   └── serialport/     # 串口模块
-
-│       └── SerialManager.kt
-
-└── ui/
-
-└── customview/
-
-└── MarqueeTextView.kt # 4K优化跑马灯
-### 关键类说明
-1. **LauncherEngine.kt**
-kotlin
-
-class LauncherEngine {
-
-fun handleUSBEvent(path: String) {
-
-syncManager.syncMedia(path)
-
-playerManager.reloadPlaylist()
-
-}
-
-}
-### 关键类说明
-2. **FileSyncManager.kt**
-kotlin
-
-fun syncMedia(usbPath: String) {
-
-val localFiles = calculateMD5(localDir)
-
-val usbFiles = calculateMD5(usbPath)
-
-copyChangedFiles(usbFiles - localFiles) // 差异同步
-
-}
----
-
-## 四、进阶实现方案
-### 1. 沉浸式体验
-kotlin
-
-// MainActivity.kt
-
-WindowCompat.setDecorFitsSystemWindows(window, false)
-
-WindowInsetsControllerCompat(window, window.decorView).apply {
-
-hide(WindowInsetsCompat.Type.systemBars())
-
-systemBarsBehavior = BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-
-}
-### 2. 播放器状态机
-mermaid
-
-stateDiagram-v2
-
-[*] --> Idle
-
-Idle --> Preparing： 加载媒体
-
-Preparing --> Ready： 准备完成
-
-Ready --> Playing： 开始播放
-
-Playing --> Paused： 用户暂停
-
-Paused --> Playing： 恢复播放
-
-Playing --> Ended： 播放结束
-
-Ended --> Ready： 重置播放器
-### 3. 看门狗实现
-kotlin
-
-object Watchdog {
-
-init {
-
-Thread.setDefaultUncaughtExceptionHandler { _, ex ->
-
-LogUtils.crash(ex)
-
-restartApp()
-
-}
-
-}
-private fun restartApp() {
-    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-    intent!!.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-    context.startActivity(intent)
-    Runtime.getRuntime().exit(0)
-}
-## 五、开发路线图
-| 阶段 | 里程碑 | 交付物 |
-|------|--------|--------|
-| 1.0 | 基础播放器 | 视频/图片播放 + U盘同步 |
-| 1.5 | 通信模块 | 串口控制 + 播放优先级 |
-| 2.0 | 企业级功能 | 远程管理 + 数据统计 |
-| 3.0 | 云平台整合 | 内容云端分发 |
+*最后更新: {{更新时间}}*
